@@ -2623,85 +2623,108 @@ bool CSoundFile::ReadNote()
 					chn.newRightVol = (realvol * pan) / 256;
 				}
 				
-				// Compute surround panning gains (used for mixing when in surround mode)
-				if(m_MixerSettings.gnChannels >= 5)
-				{
-					if(panningMode == PanningMode::SoftPanning || (panningMode == PanningMode::Undetermined && (m_MixerSettings.MixerFlags & SNDMIX_SOFTPANNING)))
-					{
-						// Replicate stereo soft panning across 4 segments. In each segment, one speaker is held at 50% while the other fades.
-						const float position = (static_cast<float>(pan) / 256.0f) * 4.0f;
-						const int32 segment = std::min(static_cast<int32>(position), 3);
-						const float fraction = position - static_cast<float>(segment);
+				   // Compute surround panning gains (used for mixing when in surround mode)
+				   if(m_MixerSettings.gnChannels >= 5)
+				   {
+					   // 1. Refactor Variable Storage
+					   int32 baseSL = 0, baseFL = 0, baseC = 0, baseFR = 0, baseSR = 0;
+					   if(panningMode == PanningMode::SoftPanning || (panningMode == PanningMode::Undetermined && (m_MixerSettings.MixerFlags & SNDMIX_SOFTPANNING)))
+					   {
+						   const float position = (static_cast<float>(pan) / 256.0f) * 4.0f;
+						   const int32 segment = std::min(static_cast<int32>(position), 3);
+						   const float fraction = position - static_cast<float>(segment);
 
-						int32 gainA, gainB;
-						if (fraction < 0.5f)
-						{
-							gainA = 128;
-							gainB = static_cast<int32>(fraction * 2.0f * 128.0f);
-						} else
-						{
-							gainA = static_cast<int32>((1.0f - fraction) * 2.0f * 128.0f);
-							gainB = 128;
-						}
+						   int32 gainA, gainB;
+						   if (fraction < 0.5f)
+						   {
+							   gainA = 128;
+							   gainB = static_cast<int32>(fraction * 2.0f * 128.0f);
+						   } else
+						   {
+							   gainA = static_cast<int32>((1.0f - fraction) * 2.0f * 128.0f);
+							   gainB = 128;
+						   }
 
-						if(segment == 0) // SL -> FL
-						{
-							chn.newSurroundSL = (realvol * gainA) / 256;
-							chn.newSurroundFL = (realvol * gainB) / 256;
-						} else if(segment == 1) // FL -> C
-						{
-							chn.newSurroundFL = (realvol * gainA) / 256;
-							chn.newSurroundC  = (realvol * gainB) / 256;
-						} else if(segment == 2) // C -> FR
-						{
-							chn.newSurroundC  = (realvol * gainA) / 256;
-							chn.newSurroundFR = (realvol * gainB) / 256;
-						} else // segment == 3, FR -> SR
-						{
-							chn.newSurroundFR = (realvol * gainA) / 256;
-							chn.newSurroundSR = (realvol * gainB) / 256;
-						}
-					} else if(panningMode == PanningMode::FT2Panning)
-					{
-						LimitMax(pan, 255);
-						chn.newSurroundSL = (realvol * SurroundPanningTable_SL[pan]) / 65536;
-						chn.newSurroundFL = (realvol * SurroundPanningTable_FL[pan]) / 65536;
-						chn.newSurroundC  = (realvol * SurroundPanningTable_C [pan]) / 65536;
-						chn.newSurroundFR = (realvol * SurroundPanningTable_FR[pan]) / 65536;
-						chn.newSurroundSR = (realvol * SurroundPanningTable_SR[pan]) / 65536;
-					} else 
-					{
-						// Pan range: 0-256 (0 = SL, 256 = SR)
-						const float position = (static_cast<float>(pan) / 256.0f) * 4.0f;  // 0..4 across SLΓåÆFLΓåÆCΓåÆFRΓåÆSR
-						const int32 segment = std::min(static_cast<int32>(position), 3);   // segment 0-3
-						const float fraction = position - static_cast<float>(segment);
+						   if(segment == 0) // SL -> FL
+						   {
+							   baseSL = (realvol * gainA) / 256;
+							   baseFL = (realvol * gainB) / 256;
+						   } else if(segment == 1) // FL -> C
+						   {
+							   baseFL = (realvol * gainA) / 256;
+							   baseC  = (realvol * gainB) / 256;
+						   } else if(segment == 2) // C -> FR
+						   {
+							   baseC  = (realvol * gainA) / 256;
+							   baseFR = (realvol * gainB) / 256;
+						   } else // segment == 3, FR -> SR
+						   {
+							   baseFR = (realvol * gainA) / 256;
+							   baseSR = (realvol * gainB) / 256;
+						   }
+					   } else if(panningMode == PanningMode::FT2Panning)
+					   {
+						   LimitMax(pan, 255);
+						   baseSL = (realvol * SurroundPanningTable_SL[pan]) / 65536;
+						   baseFL = (realvol * SurroundPanningTable_FL[pan]) / 65536;
+						   baseC  = (realvol * SurroundPanningTable_C [pan]) / 65536;
+						   baseFR = (realvol * SurroundPanningTable_FR[pan]) / 65536;
+						   baseSR = (realvol * SurroundPanningTable_SR[pan]) / 65536;
+					   } else 
+					   {
+						   const float position = (static_cast<float>(pan) / 256.0f) * 4.0f;
+						   const int32 segment = std::min(static_cast<int32>(position), 3);
+						   const float fraction = position - static_cast<float>(segment);
 
-						int32 gainSL = 0, gainFL = 0, gainC = 0, gainFR = 0, gainSR = 0;
-						if(segment == 0)
-						{
-							gainSL = static_cast<int32>((1.0f - fraction) * 256.0f);
-							gainFL = static_cast<int32>(fraction * 256.0f);
-						} else if(segment == 1)
-						{
-							gainFL = static_cast<int32>((1.0f - fraction) * 256.0f);
-							gainC = static_cast<int32>(fraction * 256.0f);
-						} else if(segment == 2)
-						{
-							gainC = static_cast<int32>((1.0f - fraction) * 256.0f);
-							gainFR = static_cast<int32>(fraction * 256.0f);
-						} else
-						{
-							gainFR = static_cast<int32>((1.0f - fraction) * 256.0f);
-							gainSR = static_cast<int32>(fraction * 256.0f);
-						}
+						   int32 gainSL = 0, gainFL = 0, gainC = 0, gainFR = 0, gainSR = 0;
+						   if(segment == 0)
+						   {
+							   gainSL = static_cast<int32>((1.0f - fraction) * 256.0f);
+							   gainFL = static_cast<int32>(fraction * 256.0f);
+						   } else if(segment == 1)
+						   {
+							   gainFL = static_cast<int32>((1.0f - fraction) * 256.0f);
+							   gainC = static_cast<int32>(fraction * 256.0f);
+						   } else if(segment == 2)
+						   {
+							   gainC = static_cast<int32>((1.0f - fraction) * 256.0f);
+							   gainFR = static_cast<int32>(fraction * 256.0f);
+						   } else
+						   {
+							   gainFR = static_cast<int32>((1.0f - fraction) * 256.0f);
+							   gainSR = static_cast<int32>(fraction * 256.0f);
+						   }
 
-						chn.newSurroundSL = (realvol * gainSL) / 256;
-						chn.newSurroundFL = (realvol * gainFL) / 256;
-						chn.newSurroundC  = (realvol * gainC) / 256;
-						chn.newSurroundFR = (realvol * gainFR) / 256;
-						chn.newSurroundSR = (realvol * gainSR) / 256;
-					}
-				}
+						   baseSL = (realvol * gainSL) / 256;
+						   baseFL = (realvol * gainFL) / 256;
+						   baseC  = (realvol * gainC) / 256;
+						   baseFR = (realvol * gainFR) / 256;
+						   baseSR = (realvol * gainSR) / 256;
+					   }
+
+					   // 2. Implement the Horseshoe Divergence Matrix
+					   constexpr float kDiv = 0.25f;
+					   int32 finalSL = static_cast<int32>(baseSL + baseFL * kDiv);
+					   int32 finalFL = static_cast<int32>(baseFL + baseSL * kDiv + baseC * kDiv);
+					   int32 finalC  = static_cast<int32>(baseC  + baseFL * kDiv + baseFR * kDiv);
+					   int32 finalFR = static_cast<int32>(baseFR + baseSR * kDiv + baseC * kDiv);
+					   int32 finalSR = static_cast<int32>(baseSR + baseFR * kDiv);
+
+					   // 3. Final Assignment & Clamping
+					   chn.newSurroundSL = std::min(finalSL, 65536);
+					   chn.newSurroundFL = std::min(finalFL, 65536);
+					   chn.newSurroundC  = std::min(finalC,  65536);
+					   chn.newSurroundFR = std::min(finalFR, 65536);
+					   chn.newSurroundSR = std::min(finalSR, 65536);
+
+					   // Apply extra sample attenuation (consistent with stereo path)
+					   const int extraAttenuation = m_PlayConfig.getExtraSampleAttenuation();
+					   chn.newSurroundSL /= (1 << extraAttenuation);
+					   chn.newSurroundFL /= (1 << extraAttenuation);
+					   chn.newSurroundC  /= (1 << extraAttenuation);
+					   chn.newSurroundFR /= (1 << extraAttenuation);
+					   chn.newSurroundSR /= (1 << extraAttenuation);
+				   }
 			}
 			
 			// Clipping volumes
