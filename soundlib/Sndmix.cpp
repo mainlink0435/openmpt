@@ -123,6 +123,22 @@ bool CSoundFile::FadeSong(uint32 msec)
 		pramp.rightRamp = -pramp.rightVol * (1 << VOLUMERAMPPRECISION) / nRampLength;
 		pramp.rampLeftVol = pramp.leftVol * (1 << VOLUMERAMPPRECISION);
 		pramp.rampRightVol = pramp.rightVol * (1 << VOLUMERAMPPRECISION);
+		
+		if (m_MixerSettings.gnChannels == 6) // Only apply to 6-channel surround
+		{
+			pramp.newSurroundSL = pramp.newSurroundFL = pramp.newSurroundC = pramp.newSurroundFR = pramp.newSurroundSR = 0;
+			pramp.rampSurroundSL = -pramp.volSurroundSL * (1 << VOLUMERAMPPRECISION) / nRampLength;
+			pramp.rampSurroundFL = -pramp.volSurroundFL * (1 << VOLUMERAMPPRECISION) / nRampLength;
+			pramp.rampSurroundC  = -pramp.volSurroundC  * (1 << VOLUMERAMPPRECISION) / nRampLength;
+			pramp.rampSurroundFR = -pramp.volSurroundFR * (1 << VOLUMERAMPPRECISION) / nRampLength;
+			pramp.rampSurroundSR = -pramp.volSurroundSR * (1 << VOLUMERAMPPRECISION) / nRampLength;
+			pramp.rampVolSurroundSL = pramp.volSurroundSL * (1 << VOLUMERAMPPRECISION);
+			pramp.rampVolSurroundFL = pramp.volSurroundFL * (1 << VOLUMERAMPPRECISION);
+			pramp.rampVolSurroundC  = pramp.volSurroundC  * (1 << VOLUMERAMPPRECISION);
+			pramp.rampVolSurroundFR = pramp.volSurroundFR * (1 << VOLUMERAMPPRECISION);
+			pramp.rampVolSurroundSR = pramp.volSurroundSR * (1 << VOLUMERAMPPRECISION);
+		}
+
 		pramp.nRampLength = nRampLength;
 		pramp.dwFlags.set(CHN_VOLUMERAMP);
 	}
